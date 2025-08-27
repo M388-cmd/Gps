@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+  <meta charset="utf-8">
+
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+
+  <title>GPS Web – Navegador en tiempo real</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+
+  <style>
+
+    :root {
+
+      --bg: #0f1216;
+
+      --panel: #161b22;
+
+      --muted: #8b949e;
+
+      --text: #e6edf3;
+
+      --accent: #2ea043;
+
+      --danger: #ff6868;
+
+      --primary: #1f6feb;
+
+      --yellow: #f2cc60;
+
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, sans-serif; }
+
+    #app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+
+    header {
+
+      display: grid; gap: .5rem; padding: .75rem; background: rgba(22,27,34,.9); backdrop-filter: blur(6px);
+
+      grid-template-columns: 1fr auto auto auto; align-items: center; border-bottom: 1px solid #262b32;
+
+    }
+
+    .brand { font-weight: 700; letter-spacing: .2px; white-space: nowrap; }
+
+    .search { display: flex; gap: .5rem; grid-column: 1 / -1; }
+
+    .search input {
+
+      flex: 1; padding: .6rem .8rem; border-radius: .6rem; border: 1px solid #2d333b; background: #0d1117; color: var(--text);
+
+      outline: none;
+
+    }
+
+    .search button, .toolbar button {
+
+      padding: .55rem .8rem; border-radius: .6rem; border: 1px solid #2d333b; background: #0d1117; color: var(--text);
+
+      cursor: pointer; transition: .15s ease transform, .15s ease background, .15s ease border-color;
+
+    }
+
+    .search button.primary, .toolbar button.primary { background: var(--primary); border-color: #2556b6; }
+
+    .toolbar { display: flex; gap: .5rem; }
+
+    .search-results {
+
+      position: absolute; top: 68px; left: .75rem; right: .75rem; z-index: 1000; background: var(--panel);
+
+      border: 1px solid #2d333b; border-radius: .6rem; overflow: hidden; display: none; max-height: 50vh; overflow-y: auto;
+
+    }
+
+    .search-results button {
+
+      width: 100%; text-align: left; padding: .65rem .8rem; background: transparent; border: 0; color: var(--text);
+
+      border-bottom: 1px solid #262b32; cursor: pointer;
+
+    }
+
+    .search-results button:last-child { border-bottom: 0; }
+
+    .search-results button:hover { background: #1b2130; }
+
+    #map { width: 100%; height: 100%; }
+
+    .panel {
+
+      position: absolute; right: .75rem; bottom: .75rem; left: .75rem; display: grid; gap: .5rem;
+
+      grid-template-columns: 1fr; z-index: 500;
+
+    }
+
+    .card {
+
+      background: rgba(22,27,34,.92); border: 1px solid #2d333b; border-radius: .8rem; overflow: hidden;
+
+      box-shadow: 0 8px 24px rgba(0,0,0,.25);
+
+    }
+
+    .metrics { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .25rem; padding: .6rem .75rem; border-bottom: 1px solid #262b32; }
+
+    .metric { display: grid; gap: .15rem; }
+
+    .metric .label { font-size: .75rem; color: var(--muted); }
+
+    .metric .value { font-weight: 700; }
+
+    .steps { max-height: 40vh; overflow-y: auto; }
+
+    .step { padding: .6rem .75rem; border-top: 1px solid #262b32; display: flex; gap: .6rem; align-items: start; }
+
+    .step .icon { width: 22px; height: 22px; border-radius: 999px; background: #0d1117; border: 1px solid #2d333b; display: grid; place-items: center; font-size: 12px; color: var(--yellow); }
+
+    .step .text { line-height: 1.25; }
+
+    .step.active { background: #12233a; }
+
+    .badges { display: flex; gap: .4rem; flex-wrap: wrap; padding: .5rem .75rem; }
+
+    .badge { background: #0d1117; color: var(--muted); border: 1px solid #2d333b; border-radius: 999px; padding: .3rem .6rem; font-size: .8rem; }
+
+    .floating {
+
+      position: absolute; top: 100px; right: .75rem; display: flex; gap: .5rem; z-index: 600;
+
+    }
+
+    .floating button { background: rgba(22,27,34,.9); border: 1px solid #2d333b; padding: .5rem .6rem; border-radius: .6rem; }
+
+    @media (min-width: 900px) {
+
+      header { grid-template-columns: auto 1fr auto auto auto; }
+
+      .search { grid-column: 2 / 3; }
+
+      .panel { left: auto; width: 380px; }
+
+      .search-results { left: calc(180px + .75rem); right: auto; width: 520px; }
+
+    }
+
+    .leaflet-control-attribution { background: rgba(22,27,34,.8) !important; color: var(--muted) !important; }
+
+    .leaflet-container a { color: var(--yellow) !important; }
+
+  </style>
+
+<style type="text/css">
+.grande { font-size: 60px; }
+</style>
+<script>
+// Escribir aqui el código Javascript
+</script>
+</head>
+
+<body class="">
+
+  <div id="app">
+
+    <header>
+
+      <div class="brand">GPS Web</div>
+
+      <div class="search">
+
+        <input id="q" type="search" placeholder="Buscar destino (ej. Praza da Peregrina, Pontevedra)" autocomplete="off">
+
+        <button id="btnBuscar" class="primary">Buscar</button>
+
+        <button id="btnMiUbi">Mi ubicación</button>
+
+        <button id="btnIniciar" class="primary">Iniciar ruta</button>
+
+        <button id="btnDetener" style="border-color:#3a4048;">Detener</button>
+
+      </div>
+
+      <div id="results" class="search-results" style="display: none;"><button>Metro Las Rosas, Calle de Suecia, Rosas, San Blas - Canillejas, Madrid, Comunidad de Madrid, 28022, España</button></div>
+
+    </header>
+
+    <div id="map" class="leaflet-container leaflet-touch leaflet-retina leaflet-fade-anim leaflet-grab leaflet-touch-drag leaflet-touch-zoom" tabindex="0" style="position: relative;"><div class="leaflet-pane leaflet-map-pane" style="transform: translate3d(47px, 91px, 0px);"><div class="leaflet-pane leaflet-tile-pane"><div class="leaflet-layer " style="z-index: 1; opacity: 1;"><div class="leaflet-tile-container leaflet-zoom-animated" style="z-index: 16; transform: translate3d(-1234px, -2659px, 0px) scale(8);"></div><div class="leaflet-tile-container leaflet-zoom-animated" style="z-index: 19; transform: translate3d(0px, 0px, 0px) scale(1);"><img alt="" src="https://c.tile.openstreetmap.org/6/30/23.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 421px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/30/24.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 677px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/29/23.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 421px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/31/23.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 421px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/29/24.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 677px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/31/24.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 677px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/30/22.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 165px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/30/25.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 933px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/29/22.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 165px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/31/22.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 165px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/29/25.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 933px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/31/25.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 933px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/30/21.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, -91px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/30/26.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 1189px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/29/21.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, -91px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/31/21.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, -91px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/29/26.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 1189px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/31/26.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 1189px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/32/24.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, 677px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/32/23.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, 421px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/32/25.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, 933px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/32/22.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, 165px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/32/26.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, 1189px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/30/27.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 1445px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/31/27.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 1445px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/32/21.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, -91px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/29/27.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 1445px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/32/27.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(510px, 1445px, 0px); opacity: 1;"><img alt="" src="https://b.tile.openstreetmap.org/6/30/28.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-2px, 1701px, 0px); opacity: 1;"><img alt="" src="https://a.tile.openstreetmap.org/6/29/28.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(-258px, 1701px, 0px); opacity: 1;"><img alt="" src="https://c.tile.openstreetmap.org/6/31/28.png" class="leaflet-tile leaflet-tile-loaded" style="width: 256px; height: 256px; transform: translate3d(254px, 1701px, 0px); opacity: 1;"></div></div></div><div class="leaflet-pane leaflet-overlay-pane"><svg pointer-events="none" class="leaflet-zoom-animated" width="668" height="1776" viewBox="-103 -239 668 1776" style="transform: translate3d(-103px, -239px, 0px);"><g><path class="leaflet-interactive" stroke="#1f6feb" stroke-opacity="1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="#1f6feb" fill-opacity="0.1" fill-rule="evenodd" d="M116.12374954666666,588.3955734916753a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 "></path><path class="leaflet-interactive" stroke="#1f6feb" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M117 588L119 588L121 584L127 582L133 582L138 587L140 587L140 589L143 588L148 595L151 594L152 601L157 604L158 609L163 614L165 614L170 620L180 616L185 611L191 613L205 613L209 611L225 615L237 615L252 612L252 614L271 631L274 638L277 639L283 646L285 656L287 656L288 661L296 672L296 674L301 679L302 683L309 690L317 692L318 691L322 693L324 697L333 702L334 707L337 708L344 705L346 710"></path></g></svg></div><div class="leaflet-pane leaflet-shadow-pane"><img src="https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png" class="leaflet-marker-shadow leaflet-zoom-animated" alt="" style="margin-left: -12px; margin-top: -41px; width: 41px; height: 41px; transform: translate3d(117px, 588px, 0px);"><img src="https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png" class="leaflet-marker-shadow leaflet-zoom-animated" alt="" style="margin-left: -12px; margin-top: -41px; width: 41px; height: 41px; transform: translate3d(346px, 710px, 0px);"></div><div class="leaflet-pane leaflet-marker-pane"><img src="https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png" class="leaflet-marker-icon leaflet-zoom-animated leaflet-interactive" title="Tú" alt="Marker" tabindex="0" role="button" style="margin-left: -12px; margin-top: -41px; width: 25px; height: 41px; transform: translate3d(117px, 588px, 0px); z-index: 588;"><img src="https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png" class="leaflet-marker-icon leaflet-zoom-animated leaflet-interactive" title="Metro Las Rosas, Calle de Suecia, Rosas, San Blas - Canillejas, Madrid, Comunidad de Madrid, 28022, España" alt="Marker" tabindex="0" role="button" style="margin-left: -12px; margin-top: -41px; width: 25px; height: 41px; transform: translate3d(346px, 710px, 0px); z-index: 710;"></div><div class="leaflet-pane leaflet-tooltip-pane"></div><div class="leaflet-pane leaflet-popup-pane"></div><div class="leaflet-proxy leaflet-zoom-animated" style="transform: translate3d(7913.5px, 6116px, 0px) scale(32);"></div></div><div class="leaflet-control-container"><div class="leaflet-top leaflet-left"><div class="leaflet-control-zoom leaflet-bar leaflet-control"><a class="leaflet-control-zoom-in" href="#" title="Zoom in" role="button" aria-label="Zoom in" aria-disabled="false"><span aria-hidden="true">+</span></a><a class="leaflet-control-zoom-out" href="#" title="Zoom out" role="button" aria-label="Zoom out" aria-disabled="false"><span aria-hidden="true">−</span></a></div></div><div class="leaflet-top leaflet-right"></div><div class="leaflet-bottom leaflet-left"></div><div class="leaflet-bottom leaflet-right"><div class="leaflet-control-attribution leaflet-control"><a href="https://leafletjs.com" title="A JavaScript library for interactive maps"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="8" viewBox="0 0 12 8" class="leaflet-attribution-flag"><path fill="#4C7BE1" d="M0 0h12v4H0z"></path><path fill="#FFD500" d="M0 4h12v3H0z"></path><path fill="#E0BC00" d="M0 7h12v1H0z"></path></svg> Leaflet</a> <span aria-hidden="true">|</span> © OpenStreetMap contributors</div></div></div></div>
+
+    <div class="floating">
+
+      <button id="btnVoice" title="Voz activada/desactivada">🔊</button>
+
+      <button id="btnRecentrar" title="Recentrar en mi posición">🎯</button>
+
+    </div>
+
+    <div class="panel">
+
+      <div class="card">
+
+        <div class="metrics">
+
+          <div class="metric">
+
+            <div class="label">Distancia</div>
+
+            <div class="value" id="mDist">604.8 km</div>
+
+          </div>
+
+          <div class="metric">
+
+            <div class="label">Tiempo</div>
+
+            <div class="value" id="mTime">6 h 44 min</div>
+
+          </div>
+
+          <div class="metric">
+
+            <div class="label">Velocidad</div>
+
+            <div class="value" id="mSpeed">0 km/h</div>
+
+          </div>
+
+        </div>
+
+        <div class="badges">
+
+          <span class="badge" id="badgeEstado" style="color: rgb(46, 160, 67);">Ruta lista</span>
+
+          <span class="badge" id="badgeGPS" style="color: rgb(139, 148, 158);">±72 m</span>
+
+        </div>
+
+        <div class="steps" id="steps"><div class="step active"><div class="icon">🔜</div><div class="text"><strong>Comienza</strong><br><span style="color:#8b949e">931 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Gira right por Rúa da Pomba</strong><br><span style="color:#8b949e">323 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue</strong><br><span style="color:#8b949e">88 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Sigue</strong><br><span style="color:#8b949e">4.1 km</span></div></div><div class="step"><div class="icon">🛑</div><div class="text"><strong>En la rotonda, toma la salida 2</strong><br><span style="color:#8b949e">44 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Sigue</strong><br><span style="color:#8b949e">8.9 km</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Gira straight</strong><br><span style="color:#8b949e">13.7 km</span></div></div><div class="step"><div class="icon">🛑</div><div class="text"><strong>En la rotonda, toma la salida 1 por Rúa da Estrada</strong><br><span style="color:#8b949e">25 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Rúa da Estrada</strong><br><span style="color:#8b949e">30 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Rúa de Ourense</strong><br><span style="color:#8b949e">13.3 km</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Gira ligero right</strong><br><span style="color:#8b949e">24.2 km</span></div></div><div class="step"><div class="icon">🛑</div><div class="text"><strong>En la rotonda, toma la salida 3 por Avenida de Pontevedra</strong><br><span style="color:#8b949e">38 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Avenida de Pontevedra</strong><br><span style="color:#8b949e">244 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Rúa 25 de Xullo</strong><br><span style="color:#8b949e">991 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Rúa Vinte e cinco de xullo</strong><br><span style="color:#8b949e">133 m</span></div></div><div class="step"><div class="icon">🛑</div><div class="text"><strong>En la rotonda, toma la salida 2</strong><br><span style="color:#8b949e">44 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Sigue</strong><br><span style="color:#8b949e">4.9 km</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero right</strong><br><span style="color:#8b949e">607 m</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Incorpórate por Autovía Dozón - Ourense</strong><br><span style="color:#8b949e">8.2 km</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero left</strong><br><span style="color:#8b949e">286 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue</strong><br><span style="color:#8b949e">240 m</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Incorpórate por Autovía das Rías Baixas</strong><br><span style="color:#8b949e">126.3 km</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Autovía de las Rías Baixas</strong><br><span style="color:#8b949e">109.9 km</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Sal por la vía de salida</strong><br><span style="color:#8b949e">1.7 km</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Incorpórate por Autovía Ruta de la Plata</strong><br><span style="color:#8b949e">623 m</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Incorpórate por Autovía del Noroeste</strong><br><span style="color:#8b949e">11.5 km</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero left por Autovía del Noroeste</strong><br><span style="color:#8b949e">74.5 km</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero left por Autovía del Noroeste</strong><br><span style="color:#8b949e">74.1 km</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Autopista del Noroeste</strong><br><span style="color:#8b949e">48.9 km</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Incorpórate por Autopista del Noroeste</strong><br><span style="color:#8b949e">21.3 km</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Autovía del Noroeste</strong><br><span style="color:#8b949e">18.7 km</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero left por Autovía del Noroeste</strong><br><span style="color:#8b949e">8.1 km</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Sal por la vía de salida</strong><br><span style="color:#8b949e">316 m</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero left</strong><br><span style="color:#8b949e">857 m</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Incorpórate</strong><br><span style="color:#8b949e">23.1 km</span></div></div><div class="step"><div class="icon">➡️</div><div class="text"><strong>Sal por la vía de salida</strong><br><span style="color:#8b949e">135 m</span></div></div><div class="step"><div class="icon">🔀</div><div class="text"><strong>Mantente ligero right</strong><br><span style="color:#8b949e">622 m</span></div></div><div class="step"><div class="icon">⬆️</div><div class="text"><strong>Sigue por Avenida de Luis Aragonés</strong><br><span style="color:#8b949e">983 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Sigue por Avenida de Niza</strong><br><span style="color:#8b949e">192 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Sigue por Avenida de Niza</strong><br><span style="color:#8b949e">180 m</span></div></div><div class="step"><div class="icon">↰</div><div class="text"><strong>Gira left por Calle de María Sevilla Diago</strong><br><span style="color:#8b949e">150 m</span></div></div><div class="step"><div class="icon">↱</div><div class="text"><strong>Gira right por Calle de Suecia</strong><br><span style="color:#8b949e">1.1 km</span></div></div><div class="step"><div class="icon">🏁</div><div class="text"><strong>Has llegado</strong><br><span style="color:#8b949e">0 m</span></div></div></div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+
+  <script>
+
+  // ================== Configuración ==================
+
+  const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  const TILE_ATTR = '&copy; OpenStreetMap contributors';
+
+  // OSRM demo (para producción, usa tu propio servidor o un proveedor con API key)
+
+  const OSRM_ROUTE = (start, end) =>
+
+    `https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson&steps=true&annotations=duration,distance`;
+
+  // Nominatim (búsqueda)
+
+  const NOMINATIM = (q) =>
+
+    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&addressdetails=1&limit=8`;
+
+  // ================== Estado ==================
+
+  let map, meMarker, meCircle, destMarker, routeLine, watchId = null;
+
+  let currentPos = null, destination = null, currentRoute = null;
+
+  let voiceOn = false, recenterOnMove = true;
+
+  let lastSpoken = '';
+
+  let lastSpeedKmh = 0;
+
+  // ================== Utilidades ==================
+
+  const fmtDist = m => m == null ? '—' : (m >= 1000 ? (m/1000).toFixed(1) + ' km' : Math.round(m) + ' m');
+
+  const fmtTime = s => {
+
+    if (s == null) return '—';
+
+    const mins = Math.round(s/60);
+
+    if (mins < 60) return mins + ' min';
+
+    const h = Math.floor(mins/60), m = mins % 60;
+
+    return h + ' h ' + (m ? m + ' min' : '');
+
+  };
+
+  const haversine = (a, b) => {
+
+    const R = 6371000;
+
+    const toRad = d => d*Math.PI/180;
+
+    const dLat = toRad(b.lat - a.lat);
+
+    const dLng = toRad(b.lng - a.lng);
+
+    const s1 = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLng/2)**2;
+
+    return 2*R*Math.asin(Math.sqrt(s1));
+
+  };
+
+  const speak = (text) => {
+
+    if (!voiceOn || !('speechSynthesis' in window)) return;
+
+    if (text && text !== lastSpoken) {
+
+      const utter = new SpeechSynthesisUtterance(text);
+
+      utter.lang = 'es-ES';
+
+      window.speechSynthesis.cancel();
+
+      window.speechSynthesis.speak(utter);
+
+      lastSpoken = text;
+
+    }
+
+  };
+
+  const setBadge = (id, text, color) => {
+
+    const el = document.getElementById(id);
+
+    el.textContent = text;
+
+    if (color) el.style.color = color;
+
+  };
+
+  // ================== Mapa ==================
+
+  function initMap() {
+
+    map = L.map('map', { zoomControl: true, attributionControl: true });
+
+    L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(map);
+
+    map.setView([42.431, -8.644], 14); // Pontevedra por defecto
+
+  }
+
+  function updateMeMarker(lat, lng, acc) {
+
+    if (!meMarker) {
+
+      meMarker = L.marker([lat, lng], { title: 'Tú' }).addTo(map);
+
+    } else {
+
+      meMarker.setLatLng([lat, lng]);
+
+    }
+
+    if (!meCircle) {
+
+      meCircle = L.circle([lat, lng], { radius: acc || 10, color: '#1f6feb', fillColor: '#1f6feb', fillOpacity: .1 }).addTo(map);
+
+    } else {
+
+      meCircle.setLatLng([lat, lng]);
+
+      meCircle.setRadius(acc || 10);
+
+    }
+
+    if (recenterOnMove) map.setView([lat, lng], Math.max(map.getZoom(), 15), { animate: true });
+
+  }
+
+  function setDestination(lat, lng, label) {
+
+    destination = { lat, lng, label };
+
+    if (!destMarker) {
+
+      destMarker = L.marker([lat, lng], { title: label || 'Destino' }).addTo(map);
+
+    } else {
+
+      destMarker.setLatLng([lat, lng]).bindTooltip(label || 'Destino', {permanent:false});
+
+    }
+
+    if (currentPos) {
+
+      fitBoundsToPoints([currentPos, destination]);
+
+    } else {
+
+      map.setView([lat, lng], 15);
+
+    }
+
+  }
+
+  function fitBoundsToPoints(points) {
+
+    const latlngs = points.map(p => [p.lat, p.lng]);
+
+    const bounds = L.latLngBounds(latlngs);
+
+    map.fitBounds(bounds.pad(0.2));
+
+  }
+
+  // ================== Búsqueda ==================
+
+  async function buscar(q) {
+
+    const box = document.getElementById('results');
+
+    box.innerHTML = '';
+
+    if (!q || q.trim().length < 2) { box.style.display = 'none'; return; }
+
+    const res = await fetch(NOMINATIM(q), { headers: { 'Accept-Language': 'es' }});
+
+    const data = await res.json();
+
+    if (!Array.isArray(data) || data.length === 0) { box.style.display = 'none'; return; }
+
+    box.style.display = 'block';
+
+    for (const item of data) {
+
+      const btn = document.createElement('button');
+
+      btn.textContent = item.display_name;
+
+      btn.addEventListener('click', () => {
+
+        box.style.display = 'none';
+
+        setDestination(parseFloat(item.lat), parseFloat(item.lon), item.display_name);
+
+      });
+
+      box.appendChild(btn);
+
+    }
+
+  }
+
+  // ================== Rutas ==================
+
+  function renderSteps(steps) {
+
+    const cont = document.getElementById('steps');
+
+    cont.innerHTML = '';
+
+    steps.forEach((s, i) => {
+
+      const div = document.createElement('div');
+
+      div.className = 'step' + (i===0 ? ' active':'');
+
+      const icon = document.createElement('div');
+
+      icon.className = 'icon';
+
+      icon.textContent = emojiFor(s);
+
+      const text = document.createElement('div');
+
+      text.className = 'text';
+
+      text.innerHTML = `<strong>${instruccionTexto(s)}</strong><br><span style="color:#8b949e">${fmtDist(s.distance)}</span>`;
+
+      div.appendChild(icon);
+
+      div.appendChild(text);
+
+      cont.appendChild(div);
+
+    });
+
+  }
+
+  function emojiFor(step) {
+
+    const t = step.maneuver.type;
+
+    const m = step.maneuver.modifier || '';
+
+    if (t === 'arrive') return '🏁';
+
+    if (t === 'depart') return '🔜';
+
+    if (t === 'roundabout') return '🛑';
+
+    if (t === 'fork') return '🔀';
+
+    if (['merge','on ramp','off ramp'].includes(t)) return '➡️';
+
+    if (m.includes('left')) return '↰';
+
+    if (m.includes('right')) return '↱';
+
+    return '⬆️';
+
+    }
+
+  function instruccionTexto(step) {
+
+    const t = step.maneuver.type;
+
+    const m = step.maneuver.modifier || '';
+
+    const via = step.name ? ` por ${step.name}` : '';
+
+    const dir = m ? m.replace('slight', 'ligero').replace('sharp', 'fuerte').replace('uturn', 'cambio de sentido') : '';
+
+    if (t === 'depart') return 'Comienza';
+
+    if (t === 'arrive') return 'Has llegado';
+
+    if (t === 'roundabout') {
+
+      const exit = step.maneuver.exit || '';
+
+      return `En la rotonda, toma la salida ${exit}${via}`;
+
+    }
+
+    if (t === 'fork') return `Mantente ${dir}${via}`;
+
+    if (t === 'merge') return `Incorpórate${via}`;
+
+    if (t === 'off ramp') return `Sal por la vía de salida${via}`;
+
+    if (t === 'on ramp') return `Toma la vía de entrada${via}`;
+
+    if (t === 'turn' || t === 'end of road') return `Gira ${dir}${via}`;
+
+    if (t === 'continue') return `Sigue recto${via}`;
+
+    return `Sigue${via}`;
+
+  }
+
+  async function calcularRuta() {
+
+    if (!currentPos || !destination) return;
+
+    setBadge('badgeEstado', 'Calculando ruta…', '#f2cc60');
+
+    try {
+
+      const res = await fetch(OSRM_ROUTE(currentPos, destination));
+
+      const json = await res.json();
+
+      if (!json.routes || !json.routes.length) throw new Error('Sin rutas');
+
+      const route = json.routes[0];
+
+      currentRoute = route;
+
+      // Dibujar línea
+
+      const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+
+      if (!routeLine) {
+
+        routeLine = L.polyline(coords, { color: '#1f6feb', weight: 6, opacity: .9 }).addTo(map);
+
+      } else {
+
+        routeLine.setLatLngs(coords);
+
+      }
+
+      // Métricas
+
+      document.getElementById('mDist').textContent = fmtDist(route.distance);
+
+      document.getElementById('mTime').textContent = fmtTime(route.duration);
+
+      // Pasos (tomamos el primer tramo/leg)
+
+      const leg = route.legs[0];
+
+      renderSteps(leg.steps);
+
+      // Enfocar
+
+      fitBoundsToPoints([currentPos, destination]);
+
+      // Voz primer paso
+
+      const firstStep = leg.steps.find(s => s.maneuver.type !== 'depart');
+
+      if (firstStep) speak(instruccionTexto(firstStep));
+
+      setBadge('badgeEstado', 'Ruta lista', '#2ea043');
+
+    } catch (e) {
+
+      console.error(e);
+
+      setBadge('badgeEstado', 'Error al calcular ruta', '#ff6868');
+
+    }
+
+  }
+
+  async function recalcSiDesvio() {
+
+    if (!currentRoute || !currentPos || !destination) return;
+
+    // Distancia del punto actual al inicio de la ruta: si crece mucho, recalc
+
+    const start = { lat: currentRoute.geometry.coordinates[0][1], lng: currentRoute.geometry.coordinates[0][0] };
+
+    const d = haversine(currentPos, start);
+
+    if (d > 40) {
+
+      await calcularRuta();
+
+    } else {
+
+      // Actualizar paso activo según proximidad al primer step
+
+      const leg = currentRoute.legs[0];
+
+      if (leg && leg.steps && leg.steps.length) {
+
+        const next = leg.steps[0];
+
+        const nextCoord = { lat: next.maneuver.location[1], lng: next.maneuver.location[0] };
+
+        const dn = haversine(currentPos, nextCoord);
+
+        const stepEls = Array.from(document.querySelectorAll('.step'));
+
+        stepEls.forEach(el => el.classList.remove('active'));
+
+        if (dn < 20) {
+
+          // Consumimos el primer paso: recomputamos para refrescar lista corta
+
+          await calcularRuta();
+
+        } else if (stepEls[0]) {
+
+          stepEls[0].classList.add('active');
+
+        }
+
+      }
+
+    }
+
+  }
+
+  // ================== Geolocalización ==================
+
+  function startGPS() {
+
+    if (!('geolocation' in navigator)) {
+
+      setBadge('badgeGPS', 'GPS no disponible', '#ff6868'); return;
+
+    }
+
+    if (watchId != null) return;
+
+    watchId = navigator.geolocation.watchPosition(pos => {
+
+      const { latitude, longitude, accuracy, speed } = pos.coords;
+
+      currentPos = { lat: latitude, lng: longitude };
+
+      updateMeMarker(latitude, longitude, accuracy);
+
+      setBadge('badgeGPS', `±${Math.round(accuracy)} m`, '#8b949e');
+
+      if (typeof speed === 'number' && !Number.isNaN(speed)) {
+
+        lastSpeedKmh = Math.max(0, Math.round((speed || 0) * 3.6));
+
+        document.getElementById('mSpeed').textContent = lastSpeedKmh + ' km/h';
+
+      }
+
+      recalcSiDesvio();
+
+    }, err => {
+
+      console.warn(err);
+
+      setBadge('badgeGPS', 'Sin permiso/Señal', '#ff6868');
+
+    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 });
+
+  }
+
+  function stopGPS() {
+
+    if (watchId != null) {
+
+      navigator.geolocation.clearWatch(watchId);
+
+      watchId = null;
+
+      setBadge('badgeGPS', 'Detenido', '#8b949e');
+
+    }
+
+  }
+
+  // ================== UI Eventos ==================
+
+  window.addEventListener('DOMContentLoaded', () => {
+
+    initMap();
+
+    startGPS();
+
+    const q = document.getElementById('q');
+
+    const btnBuscar = document.getElementById('btnBuscar');
+
+    const btnMiUbi = document.getElementById('btnMiUbi');
+
+    const btnIniciar = document.getElementById('btnIniciar');
+
+    const btnDetener = document.getElementById('btnDetener');
+
+    const btnVoice = document.getElementById('btnVoice');
+
+    const btnRecentrar = document.getElementById('btnRecentrar');
+
+    const results = document.getElementById('results');
+
+    q.addEventListener('input', () => buscar(q.value));
+
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') buscar(q.value); });
+
+    btnBuscar.addEventListener('click', () => buscar(q.value));
+
+    btnMiUbi.addEventListener('click', () => { recenterOnMove = true; if (currentPos) map.setView([currentPos.lat, currentPos.lng], 17, { animate: true }); });
+
+    btnIniciar.addEventListener('click', () => calcularRuta());
+
+    btnDetener.addEventListener('click', () => {
+
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+
+      currentRoute = null;
+
+      document.getElementById('steps').innerHTML = '';
+
+      document.getElementById('mDist').textContent = '—';
+
+      document.getElementById('mTime').textContent = '—';
+
+      setBadge('badgeEstado', 'Listo', '#8b949e');
+
+    });
+
+    btnVoice.addEventListener('click', () => {
+
+      voiceOn = !voiceOn;
+
+      btnVoice.textContent = voiceOn ? '🔊' : '🔈';
+
+      if (voiceOn) speak('Indicaciones por voz activadas');
+
+    });
+
+    btnRecentrar.addEventListener('click', () => { recenterOnMove = true; if (currentPos) map.setView([currentPos.lat, currentPos.lng], Math.max(map.getZoom(), 16), { animate: true }); });
+
+    map.on('dragstart', () => { recenterOnMove = false; });
+
+    document.body.addEventListener('click', (e) => {
+
+      if (!results.contains(e.target) && e.target.id !== 'q' && e.target.id !== 'btnBuscar') {
+
+        results.style.display = 'none';
+
+      }
+
+    });
+
+  });
+
+  </script>
+
+
+
+
+</body></html>
